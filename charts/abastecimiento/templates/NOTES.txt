@@ -1,0 +1,6 @@
+abastecimiento-api {{ .Values.image.tag }} desplegado en el ambiente {{ .Values.config.ambiente }}.
+
+Para probarlo desde tu computador:
+
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "abastecimiento.fullname" . }} 8080:{{ .Values.service.port }}
+  curl http://localhost:8080/

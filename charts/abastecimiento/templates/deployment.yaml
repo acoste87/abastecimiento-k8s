@@ -1,0 +1,59 @@
+# Deployment: le dice a Kubernetes qué imagen correr, cuántas réplicas
+# y cómo reemplazarlas cuando llega una versión nueva.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "abastecimiento.fullname" . }}
+  labels:
+    {{- include "abastecimiento.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: {{ .Values.rollingUpdate.maxUnavailable }}
+      maxSurge: {{ .Values.rollingUpdate.maxSurge }}
+  selector:
+    matchLabels:
+      {{- include "abastecimiento.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "abastecimiento.selectorLabels" . | nindent 8 }}
+        ambiente: {{ .Values.config.ambiente }}
+      annotations:
+        # Si cambia el ConfigMap cambia este hash, y Kubernetes reinicia los pods
+        # para que tomen la configuración nueva.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+              protocol: TCP
+          env:
+            # La aplicación muestra esta versión en GET /
+            - name: APP_VERSION
+              value: {{ .Values.image.tag | quote }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "abastecimiento.fullname" . }}
+          # ¿Está listo para recibir tráfico? Mientras no lo esté, el Service no le manda peticiones.
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+          # ¿Sigue vivo? Si falla varias veces seguidas, Kubernetes reinicia el contenedor.
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

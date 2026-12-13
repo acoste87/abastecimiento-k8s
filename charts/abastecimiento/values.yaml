@@ -1,0 +1,52 @@
+# Valores por defecto del chart.
+# Cada ambiente sobrescribe solo lo que necesita en su propio archivo:
+#   values-dev.yaml  -> desarrollo
+#   values-prod.yaml -> producción
+# Helm toma primero este archivo y encima aplica el del ambiente.
+
+replicaCount: 1
+
+image:
+  repository: docker.io/acoste87/abastecimiento-api
+  # Nunca usamos "latest": cada despliegue apunta a una versión exacta.
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Configuración de la aplicación. Termina en un ConfigMap
+# que el contenedor lee como variables de entorno.
+config:
+  ambiente: base
+  mensajeBienvenida: "Microservicio de abastecimiento a tienda"
+  logLevel: Information
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+# Chequeos de salud que hace Kubernetes contra /health.
+probes:
+  path: /health
+  readiness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  liveness:
+    initialDelaySeconds: 15
+    periodSeconds: 20
+
+# Rolling update: se reemplaza un pod a la vez y nunca se baja uno
+# antes de que el nuevo esté listo (cero caída del servicio).
+rollingUpdate:
+  maxUnavailable: 0
+  maxSurge: 1

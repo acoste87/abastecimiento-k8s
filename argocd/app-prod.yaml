@@ -1,0 +1,26 @@
+# Aplicación de ArgoCD para el ambiente de producción.
+# Usa el mismo chart que dev, con otro archivo de valores (más réplicas y recursos).
+# No tiene sincronización automática: ArgoCD muestra que hay cambios pendientes
+# ("OutOfSync") y alguien decide cuándo darle "Sync". Ese es el control
+# que normalmente se deja antes de producción (entrega continua).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: abastecimiento-prod
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/acoste87/abastecimiento-k8s.git
+    targetRevision: main
+    path: charts/abastecimiento
+    helm:
+      releaseName: abastecimiento-prod
+      valueFiles:
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: abastecimiento-prod
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

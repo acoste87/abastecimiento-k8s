@@ -1,0 +1,12 @@
+# Configuración de la aplicación. El contenedor la lee como variables de entorno.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "abastecimiento.fullname" . }}
+  labels:
+    {{- include "abastecimiento.labels" . | nindent 4 }}
+data:
+  AMBIENTE: {{ .Values.config.ambiente | quote }}
+  MENSAJE_BIENVENIDA: {{ .Values.config.mensajeBienvenida | quote }}
+  # ASP.NET Core traduce el doble guion bajo a Logging:LogLevel:Default.
+  Logging__LogLevel__Default: {{ .Values.config.logLevel | quote }}

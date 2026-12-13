@@ -1,0 +1,10 @@
+# Lo que no debe entrar al contexto de construcción de la imagen.
+**/bin/
+**/obj/
+.git/
+.github/
+.vs/
+.vscode/
+charts/
+argocd/
+*.md

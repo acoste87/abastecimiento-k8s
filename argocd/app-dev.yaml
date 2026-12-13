@@ -1,0 +1,31 @@
+# Aplicación de ArgoCD para el ambiente de desarrollo.
+# ArgoCD vigila el repositorio en GitHub y mantiene el clúster igual a lo que
+# dice Git. Cuando el pipeline cambia la versión en values-dev.yaml,
+# ArgoCD lo detecta y despliega solo (despliegue continuo).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: abastecimiento-dev
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/acoste87/abastecimiento-k8s.git
+    targetRevision: main
+    path: charts/abastecimiento
+    helm:
+      releaseName: abastecimiento-dev
+      # values.yaml se carga siempre; aquí va el override del ambiente.
+      valueFiles:
+        - values-dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: abastecimiento-dev
+  syncPolicy:
+    automated:
+      # Si algo se borra del repositorio, también se borra del clúster.
+      prune: true
+      # Si alguien cambia algo a mano en el clúster, ArgoCD lo devuelve a lo que dice Git.
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

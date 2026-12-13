@@ -1,0 +1,138 @@
+# Pipeline de CI/CD de abastecimiento-api.
+#
+# Se dispara con cada push a main que toque el código, el Dockerfile o este archivo.
+# Tiene tres etapas:
+#   1. Compilar el microservicio.
+#   2. Construir la imagen, probarla y publicarla en Docker Hub con una versión nueva.
+#   3. Escribir esa versión en values-dev.yaml y hacer commit (GitOps).
+#      ArgoCD ve el commit y despliega en el clúster.
+#
+# El pipeline nunca toca el clúster directamente: solo deja el cambio en Git.
+
+name: CI/CD abastecimiento-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "Dockerfile"
+      - ".github/workflows/ci-cd.yaml"
+  # Permite lanzarlo a mano desde la pestaña Actions.
+  workflow_dispatch:
+
+# Necesario para que la etapa 3 pueda hacer commit en el repositorio.
+permissions:
+  contents: write
+
+# Si llegan dos commits seguidos, las ejecuciones van en fila y no se pisan.
+concurrency:
+  group: ci-cd-main
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: abastecimiento-api
+  PROJECT: src/Abastecimiento.Api/Abastecimiento.Api.csproj
+  VALUES_DEV: charts/abastecimiento/values-dev.yaml
+
+jobs:
+  compilar:
+    name: 1. Compilar
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v6
+
+      - name: Instalar .NET 8
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restaurar dependencias y compilar
+        run: dotnet build "$PROJECT" -c Release
+
+  imagen:
+    name: 2. Construir, probar y publicar la imagen
+    needs: compilar
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v6
+
+      # Cada ejecución del pipeline genera una versión nueva: 1.0.1, 1.0.2, ...
+      # Las versiones no se sobrescriben; así siempre se puede volver a una anterior.
+      - name: Calcular la versión
+        id: version
+        run: |
+          TAG="1.0.${{ github.run_number }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "IMAGE=${{ vars.DOCKERHUB_USERNAME }}/${IMAGE_NAME}:$TAG" >> "$GITHUB_ENV"
+          echo "Versión de esta ejecución: $TAG"
+
+      # El usuario va como variable del repositorio y el token como secreto,
+      # así el token nunca queda escrito en el código ni se ve en los logs.
+      - name: Iniciar sesión en Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "Falta configurar la variable DOCKERHUB_USERNAME o el secreto DOCKERHUB_TOKEN en el repositorio."
+            exit 1
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Construir la imagen (docker build)
+        run: docker build -t "$IMAGE" .
+
+      # Prueba de humo: levantamos el contenedor y verificamos que responda
+      # antes de publicarlo. Si no responde, el pipeline se detiene aquí.
+      - name: Probar el contenedor
+        run: |
+          docker run -d --name prueba -p 8080:8080 "$IMAGE"
+          for intento in $(seq 1 15); do
+            if curl -fs http://localhost:8080/health; then
+              echo ""
+              echo "El contenedor responde en /health"
+              curl -s http://localhost:8080/
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "El contenedor no respondió en /health. Logs:"
+          docker logs prueba
+          exit 1
+
+      - name: Publicar la imagen (docker push)
+        run: docker push "$IMAGE"
+
+  gitops:
+    name: 3. Actualizar la versión de dev en Git
+    needs: imagen
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.imagen.outputs.tag }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Escribir la nueva versión en values-dev.yaml
+        run: |
+          sed -i -E "s/^(  tag: ).*/\1\"$TAG\"/" "$VALUES_DEV"
+          echo "Así quedó el archivo:"
+          cat "$VALUES_DEV"
+
+      # Este commit lo hace el bot de GitHub. No vuelve a disparar el pipeline:
+      # solo cambia charts/ y además GitHub no encadena ejecuciones hechas con su propio token.
+      - name: Hacer commit y push del cambio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$VALUES_DEV"
+          git commit -m "dev: desplegar abastecimiento-api $TAG"
+          git pull --rebase origin main
+          git push origin HEAD:main

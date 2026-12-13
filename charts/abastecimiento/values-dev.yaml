@@ -1,0 +1,13 @@
+# Overrides para el ambiente de desarrollo.
+# ArgoCD sincroniza este ambiente solo, cada vez que cambia el repositorio.
+
+replicaCount: 1
+
+image:
+  # El pipeline de CI/CD actualiza esta línea en cada commit a main.
+  tag: "1.0.0"
+
+config:
+  ambiente: dev
+  mensajeBienvenida: "Ambiente de desarrollo: aquí probamos cada cambio"
+  logLevel: Debug

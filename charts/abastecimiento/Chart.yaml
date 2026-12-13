@@ -1,0 +1,9 @@
+apiVersion: v2
+name: abastecimiento
+description: Microservicio de pedidos de abastecimiento a tienda (abastecimiento-api)
+type: application
+# Versión del chart (cambia cuando cambian las plantillas).
+version: 0.1.0
+# Versión de referencia de la aplicación. La que se despliega de verdad
+# la define image.tag en el archivo de valores de cada ambiente.
+appVersion: "1.0.0"

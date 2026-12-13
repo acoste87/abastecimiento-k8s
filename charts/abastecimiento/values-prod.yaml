@@ -1,0 +1,23 @@
+# Overrides para el ambiente de producción.
+# Aquí la versión no la cambia el pipeline: se promueve a mano, copiando
+# el tag que ya se probó en dev. Además, en ArgoCD este ambiente espera
+# a que alguien le dé "Sync" (entrega continua, no despliegue continuo).
+
+replicaCount: 3
+
+image:
+  # Versión promovida desde dev.
+  tag: "1.0.0"
+
+config:
+  ambiente: prod
+  mensajeBienvenida: "Producción"
+  logLevel: Warning
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
