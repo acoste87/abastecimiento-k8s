@@ -7,7 +7,7 @@ replicaCount: 3
 
 image:
   # Versión promovida desde dev.
-  tag: "1.0.0"
+  tag: "1.0.1"
 
 config:
   ambiente: prod
