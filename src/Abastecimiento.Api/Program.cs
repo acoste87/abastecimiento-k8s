@@ -30,7 +30,7 @@ app.Logger.LogInformation(
 app.MapGet("/", () => new
 {
     servicio = "abastecimiento-api",
-    descripcion = "Pedidos de abastecimiento a tienda",
+    descripcion = "Pedidos de abastecimiento a tienda, ahora con despliegue automatico...",
     version,
     ambiente,
     mensaje,
